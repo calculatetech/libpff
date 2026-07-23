@@ -604,6 +604,8 @@ int libpff_recover_analyze_descriptor_data_identifier(
 
 		return( -1 );
 	}
+	*data_identifier_value_index = 0;
+
 	lookup_identifier = descriptors_index_value->data_identifier & (uint64_t) LIBPFF_OFFSET_INDEX_IDENTIFIER_MASK;
 
 	if( libpff_index_value_initialize(
@@ -817,6 +819,8 @@ int libpff_recover_analyze_descriptor_local_descriptors_identifier(
 
 		return( -1 );
 	}
+	*local_descriptors_identifier_value_index = 0;
+
 	/* The local descriptors identifier is 0 if not set
 	 */
 	if( descriptors_index_value->local_descriptors_identifier == 0 )

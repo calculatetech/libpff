@@ -367,7 +367,15 @@ int libpff_offsets_index_get_index_value_by_identifier(
 			lookup_index_value->reference_count = safe_index_value->reference_count;
 
 			*index_value = lookup_index_value;
+
+			lookup_index_value = NULL;
 		}
+	}
+	if( lookup_index_value != NULL )
+	{
+		libpff_index_value_free(
+		 &lookup_index_value,
+		 NULL );
 	}
 	return( result );
 

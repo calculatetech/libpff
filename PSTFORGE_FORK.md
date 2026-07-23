@@ -28,6 +28,12 @@ blocks therefore appeared to start at offset zero and were rejected as
 unreadable. The fork copies the selected fields and tests selection from a
 multi-value recovered identifier.
 
+The parallel recovered-descriptor lookup contained the same self-assignment
+for its data, local-descriptor, and parent identifiers. The fork copies those
+fields from the selected value and tests the recovered lookup directly. Both
+lookup paths also release their temporary key on a not-found result, and
+recovery resets selected-value indexes before evaluating each descriptor.
+
 Finally, the refactor moved recovery of remnant values in the active descriptor
 index until after the unallocated-page scan. The fork restores the legacy
 ordering so that duplicate identifiers retain the same recovery precedence,
