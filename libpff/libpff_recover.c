@@ -238,6 +238,7 @@ static int libpff_recover_apply_scan_results(
 	int result                                 = 0;
 
 	if( ( number_of_scan_results <= 0 )
+	 || ( scan_results == NULL )
 	 || ( (uint64_t) number_of_scan_results > ( (uint64_t) SIZE_MAX / sizeof( int ) ) ) )
 	{
 		return( -1 );
@@ -279,11 +280,10 @@ static int libpff_recover_apply_scan_results(
 	     result_index < number_of_scan_results;
 	     result_index++ )
 	{
-		if( ( scan_results == NULL )
-		 || ( scan_results[ result_index ] == NULL )
+		if( ( scan_results[ result_index ] == NULL )
 		 || ( scan_results[ result_index ]->candidates == NULL ) )
 		{
-			return( -1 );
+			goto on_error;
 		}
 		if( libcdata_array_get_number_of_entries(
 		     scan_results[ result_index ]->candidates,
@@ -334,82 +334,82 @@ static int libpff_recover_apply_scan_results(
 		}
 		candidate_indices[ selected_result_index ]++;
 
-			if( libpff_index_value_initialize(
-			     &index_value,
-			     error ) != 1 )
+		if( libpff_index_value_initialize(
+		     &index_value,
+		     error ) != 1 )
+		{
+			goto on_error;
+		}
+		if( memory_copy(
+		     index_value,
+		     candidate->index_value,
+		     sizeof( libpff_index_value_t ) ) == NULL )
+		{
+			goto on_error;
+		}
+		if( candidate->index_type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
+		{
+			result = libpff_recover_analyze_descriptors_index_value(
+			          descriptors_index,
+			          io_handle,
+			          file_io_handle,
+			          index_value,
+			          error );
+		}
+		else if( candidate->index_type == LIBPFF_INDEX_TYPE_OFFSET )
+		{
+			result = libpff_recover_analyze_offsets_index_value(
+			          offsets_index,
+			          io_handle,
+			          file_io_handle,
+			          index_value,
+			          maximum_data_block_data_size,
+			          error );
+			if( ( result == 1 )
+			 && ( ( recovery_flags & LIBPFF_RECOVERY_FLAG_IGNORE_ALLOCATION_DATA ) == 0 ) )
 			{
-				goto on_error;
+				result = libpff_recover_index_value_range_is_unallocated(
+				          unallocated_data_block_list,
+				          index_value,
+				          error );
 			}
-			if( memory_copy(
-			     index_value,
-			     candidate->index_value,
-			     sizeof( libpff_index_value_t ) ) == NULL )
-			{
-				goto on_error;
-			}
+		}
+		else
+		{
+			result = 0;
+		}
+		if( result == -1 )
+		{
+			goto on_error;
+		}
+		if( result == 1 )
+		{
 			if( candidate->index_type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
 			{
-				result = libpff_recover_analyze_descriptors_index_value(
+				result = libpff_descriptors_index_insert_recovered_index_value(
 				          descriptors_index,
-				          io_handle,
-				          file_io_handle,
 				          index_value,
 				          error );
-			}
-			else if( candidate->index_type == LIBPFF_INDEX_TYPE_OFFSET )
-			{
-				result = libpff_recover_analyze_offsets_index_value(
-				          offsets_index,
-				          io_handle,
-				          file_io_handle,
-				          index_value,
-				          maximum_data_block_data_size,
-				          error );
-				if( ( result == 1 )
-				 && ( ( recovery_flags & LIBPFF_RECOVERY_FLAG_IGNORE_ALLOCATION_DATA ) == 0 ) )
-				{
-					result = libpff_recover_index_value_range_is_unallocated(
-					          unallocated_data_block_list,
-					          index_value,
-					          error );
-				}
 			}
 			else
 			{
-				result = 0;
+				result = libpff_offsets_index_insert_recovered_index_value(
+				          offsets_index,
+				          index_value,
+				          error );
 			}
-			if( result == -1 )
+			if( result != 1 )
 			{
 				goto on_error;
 			}
-			if( result == 1 )
-			{
-				if( candidate->index_type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
-				{
-					result = libpff_descriptors_index_insert_recovered_index_value(
-					          descriptors_index,
-					          index_value,
-					          error );
-				}
-				else
-				{
-					result = libpff_offsets_index_insert_recovered_index_value(
-					          offsets_index,
-					          index_value,
-					          error );
-				}
-				if( result != 1 )
-				{
-					goto on_error;
-				}
-				index_value = NULL;
-			}
-			else if( libpff_index_value_free(
-			          &index_value,
-			          error ) != 1 )
-			{
-				goto on_error;
-			}
+			index_value = NULL;
+		}
+		else if( libpff_index_value_free(
+		          &index_value,
+		          error ) != 1 )
+		{
+			goto on_error;
+		}
 	}
 	memory_free(
 	 candidate_indices );
