@@ -245,6 +245,29 @@ int libpff_offsets_index_get_index_value_by_identifier(
 
 		return( -1 );
 	}
+	if( index_value == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid index value.",
+		 function );
+
+		return( -1 );
+	}
+	if( ( recovered != 0 )
+	 && ( recovered_value_index < 0 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid recovered value index out of bounds.",
+		 function );
+
+		return( -1 );
+	}
 	lookup_data_identifier = data_identifier & (uint64_t) LIBPFF_OFFSET_INDEX_IDENTIFIER_MASK;
 
 	if( recovered == 0 )
@@ -339,12 +362,20 @@ int libpff_offsets_index_get_index_value_by_identifier(
 
 				goto on_error;
 			}
-			lookup_index_value->file_offset     = lookup_index_value->file_offset;
-			lookup_index_value->data_size       = lookup_index_value->data_size;
-			lookup_index_value->reference_count = lookup_index_value->reference_count;
+			lookup_index_value->file_offset     = safe_index_value->file_offset;
+			lookup_index_value->data_size       = safe_index_value->data_size;
+			lookup_index_value->reference_count = safe_index_value->reference_count;
 
 			*index_value = lookup_index_value;
+
+			lookup_index_value = NULL;
 		}
+	}
+	if( lookup_index_value != NULL )
+	{
+		libpff_index_value_free(
+		 &lookup_index_value,
+		 NULL );
 	}
 	return( result );
 
@@ -477,4 +508,3 @@ on_error:
 	}
 	return( -1 );
 }
-

@@ -548,8 +548,10 @@ int libpff_data_block_read_file_io_handle(
 	uint32_t data_block_footer_size       = 0;
 	uint32_t maximum_data_block_size      = 0;
 
-#if defined( HAVE_VERBOSE_OUTPUT )
+#if defined( HAVE_VERBOSE_OUTPUT ) || defined( HAVE_DEBUG_OUTPUT )
 	size_t data_block_padding_size        = 0;
+#endif
+#if defined( HAVE_VERBOSE_OUTPUT )
 	uint32_t maximum_data_block_data_size = 0;
 #endif
 
@@ -1211,4 +1213,3 @@ int libpff_data_block_decrypt_data(
 	}
 	return( 1 );
 }
-

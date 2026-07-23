@@ -1,0 +1,41 @@
+name: PSTForge fork gate
+
+on:
+  push:
+    branches:
+      - main
+      - pstforge/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pstforge-fork-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recovery-runtime:
+    name: Recovery runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            autoconf automake autopoint build-essential libtool pkg-config zlib1g-dev
+      - name: Build shared runtime
+        run: |
+          ./autogen.sh
+          ./configure --disable-static --disable-nls
+          make --jobs=2
+      - name: Run native tests
+        run: make check
