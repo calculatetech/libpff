@@ -1,0 +1,17 @@
+libbfio/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcdata/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcerror/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcfile/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libclocale/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcnotify/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcpath/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcsplit/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libcthreads/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfcache/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfdata/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfdatetime/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfguid/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfmapi/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfvalue/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libfwnt/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
+libuna/** whitespace=-blank-at-eof,-trailing-space,-space-before-tab
