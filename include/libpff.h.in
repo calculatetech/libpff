@@ -279,6 +279,28 @@ int libpff_file_recover_items(
      uint8_t recovery_flags,
      libpff_error_t **error );
 
+LIBPFF_EXTERN \
+int libpff_file_recovery_scan_range(
+     libpff_file_t *file,
+     uint8_t recovery_flags,
+     uint64_t scan_start_offset,
+     uint64_t scan_end_offset,
+     intptr_t **scan_result,
+     libpff_error_t **error );
+
+LIBPFF_EXTERN \
+int libpff_file_recovery_scan_result_free(
+     intptr_t **scan_result,
+     libpff_error_t **error );
+
+LIBPFF_EXTERN \
+int libpff_file_recover_items_with_scan_results(
+     libpff_file_t *file,
+     uint8_t recovery_flags,
+     intptr_t * const *scan_results,
+     int number_of_scan_results,
+     libpff_error_t **error );
+
 /* Retrieves the file size
  * Returns 1 if successful, 0 if not available or -1 on error
  */
@@ -4055,4 +4077,3 @@ int libpff_attachment_get_item(
 #endif
 
 #endif /* !defined( _LIBPFF_H ) */
-

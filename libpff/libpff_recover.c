@@ -46,10 +46,328 @@
 #include "pff_block.h"
 #include "pff_index_node.h"
 
-/* Scans for recoverable items
- * By default only the unallocated space is checked for recoverable items
- * Returns 1 if successful or -1 on error
- */
+static int libpff_recovery_scan_candidate_free(
+            libpff_recovery_scan_candidate_t **candidate,
+            libcerror_error_t **error )
+{
+	int result = 1;
+
+	if( candidate == NULL )
+	{
+		return( -1 );
+	}
+	if( *candidate != NULL )
+	{
+		if( ( *candidate )->index_value != NULL )
+		{
+			if( libpff_index_value_free(
+			     &( ( *candidate )->index_value ),
+			     error ) != 1 )
+			{
+				result = -1;
+			}
+		}
+		memory_free(
+		 *candidate );
+
+		*candidate = NULL;
+	}
+	return( result );
+}
+
+int libpff_recovery_scan_result_initialize(
+     libpff_recovery_scan_result_t **scan_result,
+     libcerror_error_t **error )
+{
+	static char *function = "libpff_recovery_scan_result_initialize";
+
+	if( scan_result == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid scan result.",
+		 function );
+
+		return( -1 );
+	}
+	if( *scan_result != NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_VALUE_ALREADY_SET,
+		 "%s: scan result already set.",
+		 function );
+
+		return( -1 );
+	}
+	*scan_result = memory_allocate_structure(
+	                libpff_recovery_scan_result_t );
+
+	if( *scan_result == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_MEMORY,
+		 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+		 "%s: unable to create scan result.",
+		 function );
+
+		return( -1 );
+	}
+	if( memory_set(
+	     *scan_result,
+	     0,
+	     sizeof( libpff_recovery_scan_result_t ) ) == NULL )
+	{
+		memory_free(
+		 *scan_result );
+
+		*scan_result = NULL;
+
+		return( -1 );
+	}
+	if( libcdata_array_initialize(
+	     &( ( *scan_result )->candidates ),
+	     0,
+	     error ) != 1 )
+	{
+		memory_free(
+		 *scan_result );
+
+		*scan_result = NULL;
+
+		return( -1 );
+	}
+	return( 1 );
+}
+
+int libpff_recovery_scan_result_free(
+     libpff_recovery_scan_result_t **scan_result,
+     libcerror_error_t **error )
+{
+	int result = 1;
+
+	if( scan_result == NULL )
+	{
+		return( -1 );
+	}
+	if( *scan_result != NULL )
+	{
+		if( libcdata_array_free(
+		     &( ( *scan_result )->candidates ),
+		     (int (*)(intptr_t **, libcerror_error_t **)) &libpff_recovery_scan_candidate_free,
+		     error ) != 1 )
+		{
+			result = -1;
+		}
+		memory_free(
+		 *scan_result );
+
+		*scan_result = NULL;
+	}
+	return( result );
+}
+
+int libpff_recovery_scan_result_append(
+     libpff_recovery_scan_result_t *scan_result,
+     uint8_t index_type,
+     libpff_index_value_t **index_value,
+     libcerror_error_t **error )
+{
+	libpff_recovery_scan_candidate_t *candidate = NULL;
+	int entry_index                            = 0;
+
+	if( ( scan_result == NULL )
+	 || ( scan_result->candidates == NULL )
+	 || ( index_value == NULL )
+	 || ( *index_value == NULL ) )
+	{
+		return( -1 );
+	}
+	candidate = memory_allocate_structure(
+	             libpff_recovery_scan_candidate_t );
+
+	if( candidate == NULL )
+	{
+		return( -1 );
+	}
+	candidate->index_type  = index_type;
+	candidate->index_value = *index_value;
+
+	if( libcdata_array_append_entry(
+	     scan_result->candidates,
+	     &entry_index,
+	     (intptr_t *) candidate,
+	     error ) != 1 )
+	{
+		memory_free(
+		 candidate );
+
+		return( -1 );
+	}
+	*index_value = NULL;
+
+	return( 1 );
+}
+
+static int libpff_recover_apply_scan_results(
+            libpff_io_handle_t *io_handle,
+            libbfio_handle_t *file_io_handle,
+            libpff_descriptors_index_t *descriptors_index,
+            libpff_offsets_index_t *offsets_index,
+            libcdata_range_list_t *unallocated_data_block_list,
+            libpff_recovery_scan_result_t * const *scan_results,
+            int number_of_scan_results,
+            uint8_t recovery_flags,
+            libcerror_error_t **error )
+{
+	libpff_recovery_scan_candidate_t *candidate = NULL;
+	libpff_index_value_t *index_value           = NULL;
+	uint32_t maximum_data_block_data_size       = 0;
+	int candidate_index                        = 0;
+	int number_of_candidates                   = 0;
+	int result_index                           = 0;
+	int result                                 = 0;
+
+	if( io_handle->file_type == LIBPFF_FILE_TYPE_32BIT )
+	{
+		maximum_data_block_data_size = 8192 - 12;
+	}
+	else if( io_handle->file_type == LIBPFF_FILE_TYPE_64BIT )
+	{
+		maximum_data_block_data_size = 8192 - 16;
+	}
+	else
+	{
+		maximum_data_block_data_size = 65536 - 24;
+	}
+	for( result_index = 0;
+	     result_index < number_of_scan_results;
+	     result_index++ )
+	{
+		if( ( scan_results == NULL )
+		 || ( scan_results[ result_index ] == NULL )
+		 || ( scan_results[ result_index ]->candidates == NULL ) )
+		{
+			return( -1 );
+		}
+		if( libcdata_array_get_number_of_entries(
+		     scan_results[ result_index ]->candidates,
+		     &number_of_candidates,
+		     error ) != 1 )
+		{
+			return( -1 );
+		}
+		for( candidate_index = 0;
+		     candidate_index < number_of_candidates;
+		     candidate_index++ )
+		{
+			if( libcdata_array_get_entry_by_index(
+			     scan_results[ result_index ]->candidates,
+			     candidate_index,
+			     (intptr_t **) &candidate,
+			     error ) != 1 )
+			{
+				goto on_error;
+			}
+			if( ( candidate == NULL )
+			 || ( candidate->index_value == NULL ) )
+			{
+				goto on_error;
+			}
+			if( libpff_index_value_initialize(
+			     &index_value,
+			     error ) != 1 )
+			{
+				goto on_error;
+			}
+			if( memory_copy(
+			     index_value,
+			     candidate->index_value,
+			     sizeof( libpff_index_value_t ) ) == NULL )
+			{
+				goto on_error;
+			}
+			if( candidate->index_type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
+			{
+				result = libpff_recover_analyze_descriptors_index_value(
+				          descriptors_index,
+				          io_handle,
+				          file_io_handle,
+				          index_value,
+				          error );
+			}
+			else if( candidate->index_type == LIBPFF_INDEX_TYPE_OFFSET )
+			{
+				result = libpff_recover_analyze_offsets_index_value(
+				          offsets_index,
+				          io_handle,
+				          file_io_handle,
+				          index_value,
+				          maximum_data_block_data_size,
+				          error );
+				if( ( result == 1 )
+				 && ( ( recovery_flags & LIBPFF_RECOVERY_FLAG_IGNORE_ALLOCATION_DATA ) == 0 ) )
+				{
+					result = libpff_recover_index_value_range_is_unallocated(
+					          unallocated_data_block_list,
+					          index_value,
+					          error );
+				}
+			}
+			else
+			{
+				result = 0;
+			}
+			if( result == -1 )
+			{
+				goto on_error;
+			}
+			if( result == 1 )
+			{
+				if( candidate->index_type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
+				{
+					result = libpff_descriptors_index_insert_recovered_index_value(
+					          descriptors_index,
+					          index_value,
+					          error );
+				}
+				else
+				{
+					result = libpff_offsets_index_insert_recovered_index_value(
+					          offsets_index,
+					          index_value,
+					          error );
+				}
+				if( result != 1 )
+				{
+					goto on_error;
+				}
+				index_value = NULL;
+			}
+			else if( libpff_index_value_free(
+			          &index_value,
+			          error ) != 1 )
+			{
+				goto on_error;
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( index_value != NULL )
+	{
+		libpff_index_value_free(
+		 &index_value,
+		 NULL );
+	}
+	return( -1 );
+}
+
 int libpff_recover_items(
      libpff_io_handle_t *io_handle,
      libbfio_handle_t *file_io_handle,
@@ -59,6 +377,37 @@ int libpff_recover_items(
      libcdata_range_list_t *unallocated_page_block_list,
      libcdata_list_t *recovered_item_list,
      uint8_t recovery_flags,
+     libcerror_error_t **error )
+{
+	return( libpff_recover_items_with_scan_results(
+	         io_handle,
+	         file_io_handle,
+	         descriptors_index,
+	         offsets_index,
+	         unallocated_data_block_list,
+	         unallocated_page_block_list,
+	         recovered_item_list,
+	         recovery_flags,
+	         NULL,
+	         0,
+	         error ) );
+}
+
+/* Scans for recoverable items
+ * By default only the unallocated space is checked for recoverable items
+ * Returns 1 if successful or -1 on error
+ */
+int libpff_recover_items_with_scan_results(
+     libpff_io_handle_t *io_handle,
+     libbfio_handle_t *file_io_handle,
+     libpff_descriptors_index_t *descriptors_index,
+     libpff_offsets_index_t *offsets_index,
+     libcdata_range_list_t *unallocated_data_block_list,
+     libcdata_range_list_t *unallocated_page_block_list,
+     libcdata_list_t *recovered_item_list,
+     uint8_t recovery_flags,
+     libpff_recovery_scan_result_t * const *scan_results,
+     int number_of_scan_results,
      libcerror_error_t **error )
 {
 	libcdata_tree_node_t *item_tree_node          = NULL;
@@ -234,21 +583,43 @@ int libpff_recover_items(
 
 		goto on_error;
 	}
-	if( libpff_recover_data_blocks(
-	     io_handle,
-	     file_io_handle,
-	     descriptors_index,
-	     offsets_index,
-	     unallocated_data_block_list,
-	     unallocated_page_block_list,
-	     recovery_flags,
-	     error ) != 1 )
+	if( ( number_of_scan_results == 0 )
+	 && ( libpff_recover_data_blocks(
+	       io_handle,
+	       file_io_handle,
+	       descriptors_index,
+	       offsets_index,
+	       unallocated_data_block_list,
+	       unallocated_page_block_list,
+	       recovery_flags,
+	       error ) != 1 ) )
 	{
 		libcerror_error_set(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_IO,
 		 LIBCERROR_IO_ERROR_READ_FAILED,
 		 "%s: unable to recover data blocks.",
+		 function );
+
+		goto on_error;
+	}
+	if( ( number_of_scan_results > 0 )
+	 && ( libpff_recover_apply_scan_results(
+	       io_handle,
+	       file_io_handle,
+	       descriptors_index,
+	       offsets_index,
+	       unallocated_data_block_list,
+	       scan_results,
+	       number_of_scan_results,
+	       recovery_flags,
+	       error ) != 1 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_APPEND_FAILED,
+		 "%s: unable to apply recovery scan results.",
 		 function );
 
 		goto on_error;
@@ -2507,14 +2878,57 @@ int libpff_recover_data_blocks(
      uint8_t recovery_flags,
      libcerror_error_t **error )
 {
+	if( io_handle == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid IO handle.",
+		 "libpff_recover_data_blocks" );
+
+		return( -1 );
+	}
+	return( libpff_recover_data_blocks_range(
+	         io_handle,
+	         file_io_handle,
+	         descriptors_index,
+	         offsets_index,
+	         unallocated_data_block_list,
+	         unallocated_page_block_list,
+	         recovery_flags,
+	         0,
+	         (off64_t) io_handle->file_size,
+	         NULL,
+	         error ) );
+}
+
+/* Scans a bounded half-open byte range for recoverable data blocks.
+ * The range offsets must align to the format's smallest scan block.
+ * Returns 1 if successful or -1 on error
+ */
+int libpff_recover_data_blocks_range(
+     libpff_io_handle_t *io_handle,
+     libbfio_handle_t *file_io_handle,
+     libpff_descriptors_index_t *descriptors_index,
+     libpff_offsets_index_t *offsets_index,
+     libcdata_range_list_t *unallocated_data_block_list,
+     libcdata_range_list_t *unallocated_page_block_list,
+     uint8_t recovery_flags,
+     off64_t scan_start_offset,
+     off64_t scan_end_offset,
+     libpff_recovery_scan_result_t *scan_result,
+     libcerror_error_t **error )
+{
 	uint8_t *block_buffer                   = NULL;
 	uint8_t *data_block_footer              = NULL;
 	intptr_t *value                         = NULL;
-	static char *function                   = "libpff_recover_data_blocks";
+	static char *function                   = "libpff_recover_data_blocks_range";
 	off64_t block_buffer_data_offset        = 0;
 	off64_t block_offset                    = 0;
 	off64_t data_block_offset               = 0;
 	off64_t page_block_offset               = 0;
+	off64_t traversal_end_offset            = 0;
 	size64_t block_size                     = 0;
 	size64_t data_block_size                = 0;
 	size64_t page_block_size                = 0;
@@ -2597,6 +3011,32 @@ int libpff_recover_data_blocks(
 
 		return( -1 );
 	}
+	if( ( recovery_flags & LIBPFF_RECOVERY_FLAG_SCAN_FOR_FRAGMENTS ) == 0 )
+	{
+		scan_block_size = format_page_block_size;
+	}
+	else
+	{
+		scan_block_size = format_data_block_size;
+	}
+	if( ( scan_start_offset < 0 )
+	 || ( scan_end_offset < scan_start_offset )
+	 || ( scan_end_offset > (off64_t) io_handle->file_size )
+	 || ( ( scan_start_offset % scan_block_size ) != 0 )
+	 || ( ( scan_end_offset != (off64_t) io_handle->file_size )
+	   && ( ( scan_end_offset % scan_block_size ) != 0 ) ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid scan range: %" PRIi64 " - %" PRIi64 ".",
+		 function,
+		 scan_start_offset,
+		 scan_end_offset );
+
+		return( -1 );
+	}
 	/* Scan the unallocated page block list or all blocks for index nodes
 	 */
 	if( ( recovery_flags & LIBPFF_RECOVERY_FLAG_IGNORE_ALLOCATION_DATA ) == 0 )
@@ -2638,14 +3078,6 @@ int libpff_recover_data_blocks(
 			number_of_unallocated_page_blocks = 0;
 		}
 	}
-	if( ( recovery_flags & LIBPFF_RECOVERY_FLAG_SCAN_FOR_FRAGMENTS ) == 0 )
-	{
-		scan_block_size = format_page_block_size;
-	}
-	else
-	{
-		scan_block_size = format_data_block_size;
-	}
 	block_buffer = (uint8_t *) memory_allocate(
 	                            sizeof( uint8_t ) * ( maximum_data_block_size * 2 ) );
 
@@ -2664,11 +3096,14 @@ int libpff_recover_data_blocks(
 	 || ( number_of_unallocated_page_blocks > 0 )
 	 || ( ( recovery_flags & LIBPFF_RECOVERY_FLAG_IGNORE_ALLOCATION_DATA ) != 0 ) )
 	{
-		block_offset      = 0;
+		block_offset      = ( scan_result != NULL ) ? 0 : scan_start_offset;
 		data_block_offset = -1;
 		page_block_offset = -1;
+		traversal_end_offset = ( scan_result != NULL )
+		                     ? (off64_t) io_handle->file_size
+		                     : scan_end_offset;
 
-		while( block_offset < (off64_t) io_handle->file_size )
+		while( block_offset < traversal_end_offset )
 		{
 			if( io_handle->abort != 0 )
 			{
@@ -2775,6 +3210,28 @@ int libpff_recover_data_blocks(
 			{
 				block_size = scan_block_size;
 			}
+			if( ( scan_result == NULL )
+			 && ( block_offset < scan_start_offset ) )
+			{
+				if( block_size <= (size64_t) ( scan_start_offset - block_offset ) )
+				{
+					block_offset += (off64_t) block_size;
+
+					continue;
+				}
+				block_size  -= (size64_t) ( scan_start_offset - block_offset );
+				block_offset = scan_start_offset;
+			}
+			if( ( scan_result == NULL )
+			 && ( block_offset >= scan_end_offset ) )
+			{
+				break;
+			}
+			if( ( scan_result == NULL )
+			 && ( block_size > (size64_t) ( scan_end_offset - block_offset ) ) )
+			{
+				block_size = (size64_t) ( scan_end_offset - block_offset );
+			}
 			if( ( block_offset % scan_block_size ) != 0 )
 			{
 				block_offset  = ( ( block_offset / scan_block_size ) + 1 ) * scan_block_size;
@@ -2795,15 +3252,25 @@ int libpff_recover_data_blocks(
 				{
 					/* Scan for index values in the index node
 					 */
-					result = libpff_recover_index_values(
-						  io_handle,
-						  file_io_handle,
-						  descriptors_index,
-						  offsets_index,
-						  unallocated_data_block_list,
-						  block_offset,
-						  recovery_flags,
-						  error );
+					if( ( scan_result == NULL )
+					 || ( ( block_offset >= scan_start_offset )
+					   && ( block_offset < scan_end_offset ) ) )
+					{
+						result = libpff_recover_index_values(
+							  io_handle,
+							  file_io_handle,
+							  descriptors_index,
+							  offsets_index,
+							  unallocated_data_block_list,
+							  block_offset,
+							  recovery_flags,
+							  scan_result,
+							  error );
+					}
+					else
+					{
+						result = 0;
+					}
 
 					if( result == -1 )
 					{
@@ -3068,6 +3535,7 @@ int libpff_recover_index_values(
      libcdata_range_list_t *unallocated_data_block_list,
      size64_t node_offset,
      uint8_t recovery_flags,
+     libpff_recovery_scan_result_t *scan_result,
      libcerror_error_t **error )
 {
 	libpff_index_node_t *index_node            = NULL;
@@ -3295,7 +3763,8 @@ int libpff_recover_index_values(
 			}
 			recoverable = result;
 
-			if( recoverable != 0 )
+			if( ( recoverable != 0 )
+			 && ( scan_result == NULL ) )
 			{
 				if( index_node->type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
 				{
@@ -3404,7 +3873,15 @@ int libpff_recover_index_values(
 					 index_value->identifier );
 				}
 #endif
-				if( index_node->type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
+				if( scan_result != NULL )
+				{
+					result = libpff_recovery_scan_result_append(
+					          scan_result,
+					          index_node->type,
+					          &index_value,
+					          error );
+				}
+				else if( index_node->type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
 				{
 					result = libpff_descriptors_index_insert_recovered_index_value(
 					          descriptors_index,
@@ -3424,10 +3901,9 @@ int libpff_recover_index_values(
 					 error,
 					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 					 LIBCERROR_RUNTIME_ERROR_APPEND_FAILED,
-					 "%s: unable to insert recovered %s index value: %" PRIu64 " list.",
-					 function,
-					 index_string,
-					 index_value->identifier );
+						 "%s: unable to retain recovered %s index value.",
+						 function,
+						 index_string );
 
 					goto on_error;
 				}

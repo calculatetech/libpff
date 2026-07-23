@@ -57,6 +57,7 @@ check_PROGRAMS = \
 	pff_test_encryption \
 	pff_test_error \
 	pff_test_file \
+	pff_test_parallel_recovery \
 	pff_test_file_header \
 	pff_test_folder \
 	pff_test_free_map \
@@ -334,6 +335,15 @@ pff_test_file_LDADD = \
 	@LIBCNOTIFY_LIBADD@ \
 	@LIBCLOCALE_LIBADD@ \
 	@LIBCDATA_LIBADD@ \
+	../libpff/libpff.la \
+	@LIBCTHREADS_LIBADD@ \
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
+
+pff_test_parallel_recovery_SOURCES = \
+	pff_test_parallel_recovery.c
+
+pff_test_parallel_recovery_LDADD = \
 	../libpff/libpff.la \
 	@LIBCTHREADS_LIBADD@ \
 	@LIBCERROR_LIBADD@ \
