@@ -1,3 +1,23 @@
+/*
+ * Parallel recovery scan test program
+ *
+ * Copyright (C) 2026, Michael Beutler
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,12 +51,16 @@ int main(
 	libpff_file_t *merged_file      = NULL;
 	libpff_file_t *second_range_file = NULL;
 	libpff_file_t *serial_file      = NULL;
+	libpff_item_t *merged_item      = NULL;
+	libpff_item_t *serial_item      = NULL;
 	libpff_error_t *error           = NULL;
 	intptr_t *scan_results[ 2 ]     = { NULL, NULL };
 	size64_t file_size              = 0;
 	uint64_t middle_offset          = 0;
 	int merged_orphans              = 0;
 	int merged_recovered            = 0;
+	int orphan_index                = 0;
+	int recovered_index             = 0;
 	int serial_orphans              = 0;
 	int serial_recovered            = 0;
 	int result                      = 1;
@@ -120,6 +144,100 @@ int main(
 
 		goto on_error;
 	}
+	for( recovered_index = 0;
+	     recovered_index < serial_recovered;
+	     recovered_index++ )
+	{
+		uint32_t merged_identifier = 0;
+		uint32_t serial_identifier = 0;
+
+		if( ( libpff_file_get_recovered_item_by_index(
+		       serial_file,
+		       recovered_index,
+		       &serial_item,
+		       &error ) != 1 )
+		 || ( libpff_file_get_recovered_item_by_index(
+		       merged_file,
+		       recovered_index,
+		       &merged_item,
+		       &error ) != 1 )
+		 || ( libpff_item_get_identifier(
+		       serial_item,
+		       &serial_identifier,
+		       &error ) != 1 )
+		 || ( libpff_item_get_identifier(
+		       merged_item,
+		       &merged_identifier,
+		       &error ) != 1 ) )
+		{
+			goto on_error;
+		}
+		libpff_item_free(
+		 &serial_item,
+		 NULL );
+		libpff_item_free(
+		 &merged_item,
+		 NULL );
+
+		if( serial_identifier != merged_identifier )
+		{
+			fprintf(
+			 stderr,
+			 "recovered item %d serial=%" PRIu32 ", merged=%" PRIu32 "\n",
+			 recovered_index,
+			 serial_identifier,
+			 merged_identifier );
+
+			goto on_error;
+		}
+	}
+	for( orphan_index = 0;
+	     orphan_index < serial_orphans;
+	     orphan_index++ )
+	{
+		uint32_t merged_identifier = 0;
+		uint32_t serial_identifier = 0;
+
+		if( ( libpff_file_get_orphan_item_by_index(
+		       serial_file,
+		       orphan_index,
+		       &serial_item,
+		       &error ) != 1 )
+		 || ( libpff_file_get_orphan_item_by_index(
+		       merged_file,
+		       orphan_index,
+		       &merged_item,
+		       &error ) != 1 )
+		 || ( libpff_item_get_identifier(
+		       serial_item,
+		       &serial_identifier,
+		       &error ) != 1 )
+		 || ( libpff_item_get_identifier(
+		       merged_item,
+		       &merged_identifier,
+		       &error ) != 1 ) )
+		{
+			goto on_error;
+		}
+		libpff_item_free(
+		 &serial_item,
+		 NULL );
+		libpff_item_free(
+		 &merged_item,
+		 NULL );
+
+		if( serial_identifier != merged_identifier )
+		{
+			fprintf(
+			 stderr,
+			 "orphan item %d serial=%" PRIu32 ", merged=%" PRIu32 "\n",
+			 orphan_index,
+			 serial_identifier,
+			 merged_identifier );
+
+			goto on_error;
+		}
+	}
 	result = 0;
 
 on_error:
@@ -128,6 +246,12 @@ on_error:
 	 NULL );
 	libpff_file_recovery_scan_result_free(
 	 &( scan_results[ 1 ] ),
+	 NULL );
+	libpff_item_free(
+	 &serial_item,
+	 NULL );
+	libpff_item_free(
+	 &merged_item,
 	 NULL );
 	libpff_file_free(
 	 &serial_file,
@@ -144,21 +268,3 @@ on_error:
 
 	return( result );
 }
-/*
- * Parallel recovery scan test program
- *
- * Copyright (C) 2026, Michael Beutler
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */

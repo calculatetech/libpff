@@ -174,6 +174,7 @@ int libpff_recovery_scan_result_free(
 int libpff_recovery_scan_result_append(
      libpff_recovery_scan_result_t *scan_result,
      uint8_t index_type,
+     uint64_t traversal_sequence,
      libpff_index_value_t **index_value,
      libcerror_error_t **error )
 {
@@ -194,8 +195,9 @@ int libpff_recovery_scan_result_append(
 	{
 		return( -1 );
 	}
-	candidate->index_type  = index_type;
-	candidate->index_value = *index_value;
+	candidate->index_type         = index_type;
+	candidate->traversal_sequence = traversal_sequence;
+	candidate->index_value        = *index_value;
 
 	if( libcdata_array_append_entry(
 	     scan_result->candidates,
@@ -225,13 +227,42 @@ static int libpff_recover_apply_scan_results(
             libcerror_error_t **error )
 {
 	libpff_recovery_scan_candidate_t *candidate = NULL;
+	libpff_recovery_scan_candidate_t *range_candidate = NULL;
 	libpff_index_value_t *index_value           = NULL;
+	int *candidate_indices                     = NULL;
+	int *numbers_of_candidates                 = NULL;
 	uint32_t maximum_data_block_data_size       = 0;
-	int candidate_index                        = 0;
-	int number_of_candidates                   = 0;
+	uint64_t selected_traversal_sequence        = 0;
+	int selected_result_index                  = -1;
 	int result_index                           = 0;
 	int result                                 = 0;
 
+	if( ( number_of_scan_results <= 0 )
+	 || ( (uint64_t) number_of_scan_results > ( (uint64_t) SIZE_MAX / sizeof( int ) ) ) )
+	{
+		return( -1 );
+	}
+	candidate_indices = (int *) memory_allocate(
+	                             sizeof( int ) * number_of_scan_results );
+	numbers_of_candidates = (int *) memory_allocate(
+	                                  sizeof( int ) * number_of_scan_results );
+
+	if( ( candidate_indices == NULL )
+	 || ( numbers_of_candidates == NULL ) )
+	{
+		goto on_error;
+	}
+	if( ( memory_set(
+	       candidate_indices,
+	       0,
+	       sizeof( int ) * number_of_scan_results ) == NULL )
+	 || ( memory_set(
+	       numbers_of_candidates,
+	       0,
+	       sizeof( int ) * number_of_scan_results ) == NULL ) )
+	{
+		goto on_error;
+	}
 	if( io_handle->file_type == LIBPFF_FILE_TYPE_32BIT )
 	{
 		maximum_data_block_data_size = 8192 - 12;
@@ -256,28 +287,53 @@ static int libpff_recover_apply_scan_results(
 		}
 		if( libcdata_array_get_number_of_entries(
 		     scan_results[ result_index ]->candidates,
-		     &number_of_candidates,
+		     &( numbers_of_candidates[ result_index ] ),
 		     error ) != 1 )
 		{
-			return( -1 );
+			goto on_error;
 		}
-		for( candidate_index = 0;
-		     candidate_index < number_of_candidates;
-		     candidate_index++ )
+	}
+	while( 1 )
+	{
+		candidate                   = NULL;
+		selected_result_index       = -1;
+		selected_traversal_sequence = 0;
+
+		for( result_index = 0;
+		     result_index < number_of_scan_results;
+		     result_index++ )
 		{
+			if( candidate_indices[ result_index ] >= numbers_of_candidates[ result_index ] )
+			{
+				continue;
+			}
 			if( libcdata_array_get_entry_by_index(
 			     scan_results[ result_index ]->candidates,
-			     candidate_index,
-			     (intptr_t **) &candidate,
+			     candidate_indices[ result_index ],
+			     (intptr_t **) &range_candidate,
 			     error ) != 1 )
 			{
 				goto on_error;
 			}
-			if( ( candidate == NULL )
-			 || ( candidate->index_value == NULL ) )
+			if( ( range_candidate == NULL )
+			 || ( range_candidate->index_value == NULL ) )
 			{
 				goto on_error;
 			}
+			if( ( selected_result_index == -1 )
+			 || ( range_candidate->traversal_sequence < selected_traversal_sequence ) )
+			{
+				candidate                   = range_candidate;
+				selected_result_index       = result_index;
+				selected_traversal_sequence = range_candidate->traversal_sequence;
+			}
+		}
+		if( selected_result_index == -1 )
+		{
+			break;
+		}
+		candidate_indices[ selected_result_index ]++;
+
 			if( libpff_index_value_initialize(
 			     &index_value,
 			     error ) != 1 )
@@ -354,8 +410,12 @@ static int libpff_recover_apply_scan_results(
 			{
 				goto on_error;
 			}
-		}
 	}
+	memory_free(
+	 candidate_indices );
+	memory_free(
+	 numbers_of_candidates );
+
 	return( 1 );
 
 on_error:
@@ -364,6 +424,16 @@ on_error:
 		libpff_index_value_free(
 		 &index_value,
 		 NULL );
+	}
+	if( candidate_indices != NULL )
+	{
+		memory_free(
+		 candidate_indices );
+	}
+	if( numbers_of_candidates != NULL )
+	{
+		memory_free(
+		 numbers_of_candidates );
 	}
 	return( -1 );
 }
@@ -2941,6 +3011,7 @@ int libpff_recover_data_blocks_range(
 	uint32_t data_block_calculated_checksum = 0;
 	uint32_t data_block_stored_checksum     = 0;
 	uint32_t maximum_data_block_size        = 0;
+	uint64_t traversal_sequence             = 0;
 	uint16_t data_block_data_size           = 0;
 	uint16_t format_data_block_size         = 0;
 	uint16_t format_page_block_size         = 0;
@@ -3264,6 +3335,7 @@ int libpff_recover_data_blocks_range(
 							  unallocated_data_block_list,
 							  block_offset,
 							  recovery_flags,
+							  traversal_sequence,
 							  scan_result,
 							  error );
 					}
@@ -3271,6 +3343,7 @@ int libpff_recover_data_blocks_range(
 					{
 						result = 0;
 					}
+					traversal_sequence++;
 
 					if( result == -1 )
 					{
@@ -3535,6 +3608,7 @@ int libpff_recover_index_values(
      libcdata_range_list_t *unallocated_data_block_list,
      size64_t node_offset,
      uint8_t recovery_flags,
+     uint64_t traversal_sequence,
      libpff_recovery_scan_result_t *scan_result,
      libcerror_error_t **error )
 {
@@ -3878,6 +3952,7 @@ int libpff_recover_index_values(
 					result = libpff_recovery_scan_result_append(
 					          scan_result,
 					          index_node->type,
+					          traversal_sequence,
 					          &index_value,
 					          error );
 				}

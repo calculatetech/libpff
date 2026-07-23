@@ -40,6 +40,7 @@ typedef struct libpff_recovery_scan_result libpff_recovery_scan_result_t;
 struct libpff_recovery_scan_candidate
 {
 	uint8_t index_type;
+	uint64_t traversal_sequence;
 	libpff_index_value_t *index_value;
 };
 
@@ -59,6 +60,7 @@ int libpff_recovery_scan_result_free(
 int libpff_recovery_scan_result_append(
      libpff_recovery_scan_result_t *scan_result,
      uint8_t index_type,
+     uint64_t traversal_sequence,
      libpff_index_value_t **index_value,
      libcerror_error_t **error );
 
@@ -184,6 +186,7 @@ int libpff_recover_index_values(
      libcdata_range_list_t *unallocated_data_block_list,
      size64_t node_offset,
      uint8_t recovery_flags,
+     uint64_t traversal_sequence,
      libpff_recovery_scan_result_t *scan_result,
      libcerror_error_t **error );
 
