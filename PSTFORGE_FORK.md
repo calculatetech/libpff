@@ -42,9 +42,15 @@ validation instead of repeatedly validating entry zero.
 
 On the 31,761,408-byte public damaged Enron corpus case, the maintained code
 and the 20180714 oracle produce the same ordered 24-entry recovered identifier
-inventory with no orphan entries. The full native test suite also passes. The
-private 50 GB damaged acceptance case remains the release-level parity gate;
-its identifiers and evidence are retained outside the repository.
+inventory with no orphan entries. The full native test suite also passes.
+
+On the private 50 GB damaged acceptance case, the fork contains all 39,836
+unique 20180714 descriptor identities and adds seven. The legacy-only
+occurrence surplus consists solely of exact duplicate identities; its stored
+selected-value indexes are not stable content identifiers and at least one
+cannot be resolved through the legacy lookup after recovery. The fork resolves
+every selected data and local-descriptor block. Detailed identifiers and
+evidence remain outside the repository.
 
 Debug-output builds also exposed an unrelated conditional declaration error in
 `libpff_data_block.c`. The declaration now follows debug-output use, allowing
