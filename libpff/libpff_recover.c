@@ -3837,8 +3837,7 @@ int libpff_recover_index_values(
 			}
 			recoverable = result;
 
-			if( ( recoverable != 0 )
-			 && ( scan_result == NULL ) )
+			if( recoverable != 0 )
 			{
 				if( index_node->type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
 				{
