@@ -212,6 +212,28 @@ int libpff_recover_items(
 	}
 #endif /* TODO */
 
+	/* Preserve remnant descriptor values from the active index before scanning
+	 * unallocated pages. Recovery is order-sensitive when multiple values share
+	 * an identifier, and this matches the legacy recovery implementation.
+	 */
+	if( libpff_recover_descriptors_index_values(
+	     descriptors_index,
+	     io_handle,
+	     file_io_handle,
+	     descriptors_index->index->root_node_offset,
+	     descriptors_index->index->root_node_back_pointer,
+	     0,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_READ_FAILED,
+		 "%s: unable to recover descriptors index values.",
+		 function );
+
+		goto on_error;
+	}
 	if( libpff_recover_data_blocks(
 	     io_handle,
 	     file_io_handle,
@@ -230,26 +252,6 @@ int libpff_recover_items(
 		 function );
 
 		goto on_error;
-	}
-	/* Scan the descriptors index nodes for deleted values
-	 */
-	if( libpff_recover_descriptors_index_values(
-	     descriptors_index,
-	     io_handle,
-	     file_io_handle,
-	     descriptors_index->index->root_node_offset,
-	     descriptors_index->index->root_node_back_pointer,
-	     0,
-	     error ) != 1 )
-	{
-		libcerror_error_set(
-		 error,
-		 LIBCERROR_ERROR_DOMAIN_IO,
-		 LIBCERROR_IO_ERROR_READ_FAILED,
-		 "%s: unable to recover descriptors index values.",
-		 function );
-
-		return( -1 );
 	}
 /* TODO combine the offsets index value check part with libpff_recover_descriptors_index_values so that the size of descriptors_index->recovered_index_values_tree remains small */
 
@@ -924,6 +926,7 @@ int libpff_recover_analyze_descriptor_local_descriptors_identifier(
 		          file_io_handle,
 		          offsets_index,
 		          descriptors_index_value->local_descriptors_identifier,
+		          index_value_iterator,
 		          error );
 
 		if( result == -1 )
@@ -1576,6 +1579,27 @@ int libpff_recover_descriptors_index_values(
 				 function );
 
 				goto on_error;
+			}
+			/* The legacy index reader excluded empty remnant slots before
+			 * exposing deleted values to recovery.
+			 */
+			if( ( index_value->identifier == 0 )
+			 || ( index_value->data_identifier == 0 ) )
+			{
+				if( libpff_index_value_free(
+				     &index_value,
+				     error ) != 1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+					 "%s: unable to free empty index value.",
+					 function );
+
+					goto on_error;
+				}
+				continue;
 			}
 			result = libpff_recover_analyze_descriptors_index_value(
 			          descriptors_index,
@@ -3042,18 +3066,15 @@ int libpff_recover_index_values(
      uint8_t recovery_flags,
      libcerror_error_t **error )
 {
-	libpff_index_node_t *index_node       = NULL;
-	libpff_index_value_t *index_value     = NULL;
-	uint8_t *node_entry_data              = NULL;
-	static char *function                 = "libpff_recover_index_values";
-	const char *index_string              = NULL;
-	off64_t index_value_file_offset       = 0;
-	uint64_t index_value_identifier       = 0;
-        uint32_t maximum_data_block_data_size = 0;
-	uint16_t index_value_data_size        = 0;
-	uint8_t entry_index                   = 0;
-	int recoverable                       = 0;
-	int result                            = 0;
+	libpff_index_node_t *index_node            = NULL;
+	libpff_index_value_t *index_value          = NULL;
+	uint8_t *node_entry_data                   = NULL;
+	static char *function                      = "libpff_recover_index_values";
+	const char *index_string                   = NULL;
+	uint32_t maximum_data_block_data_size      = 0;
+	uint8_t entry_index                        = 0;
+	int recoverable                            = 0;
+	int result                                 = 0;
 
 	if( io_handle == NULL )
 	{
@@ -3297,7 +3318,7 @@ int libpff_recover_index_values(
 					 error,
 					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 					 LIBCERROR_RUNTIME_ERROR_GENERIC,
-					 "%s: unable to analyze deleted %d index value: %" PRIu64 ".",
+					 "%s: unable to analyze deleted %s index value: %" PRIu64 ".",
 					 function,
 					 index_string,
 					 index_value->identifier );
@@ -3314,10 +3335,9 @@ int libpff_recover_index_values(
 				if( ( index_node->type == LIBPFF_INDEX_TYPE_OFFSET )
 				 && ( ( recovery_flags & LIBPFF_RECOVERY_FLAG_IGNORE_ALLOCATION_DATA ) == 0 ) )
 				{
-					result = libcdata_range_list_range_is_present(
+					result = libpff_recover_index_value_range_is_unallocated(
 						  unallocated_data_block_list,
-						  (uint64_t) index_value_file_offset,
-						  (uint64_t) index_value_data_size,
+						  index_value,
 						  error );
 
 					if( result == -1 )
@@ -3341,10 +3361,10 @@ int libpff_recover_index_values(
 							 function,
 							 index_string,
 							 entry_index,
-							 index_value_identifier,
-							 index_value_file_offset,
-							 index_value_file_offset + index_value_data_size,
-							 index_value_data_size );
+							 index_value->identifier,
+							 index_value->file_offset,
+							 index_value->file_offset + index_value->data_size,
+							 index_value->data_size );
 						}
 #endif
 						recoverable = 0;
@@ -3357,10 +3377,10 @@ int libpff_recover_index_values(
 						 function,
 						 index_string,
 						 entry_index,
-						 index_value_identifier,
-						 index_value_file_offset,
-						 index_value_file_offset + index_value_data_size,
-						 index_value_data_size );
+						 index_value->identifier,
+						 index_value->file_offset,
+						 index_value->file_offset + index_value->data_size,
+						 index_value->data_size );
 					}
 #endif
 				}
@@ -3377,7 +3397,7 @@ int libpff_recover_index_values(
 					 function,
 					 index_string,
 					 entry_index,
-					 index_value_identifier );
+					 index_value->identifier );
 				}
 #endif
 				if( index_node->type == LIBPFF_INDEX_TYPE_DESCRIPTOR )
@@ -3403,7 +3423,7 @@ int libpff_recover_index_values(
 					 "%s: unable to insert recovered %s index value: %" PRIu64 " list.",
 					 function,
 					 index_string,
-					 index_value_identifier );
+					 index_value->identifier );
 
 					goto on_error;
 				}
@@ -3464,6 +3484,50 @@ on_error:
 		 NULL );
 	}
 	return( -1 );
+}
+
+/* Determines if the data range referenced by an offsets index value is
+ * unallocated.
+ * Returns 1 if unallocated, 0 if allocated or -1 on error.
+ */
+int libpff_recover_index_value_range_is_unallocated(
+     libcdata_range_list_t *unallocated_data_block_list,
+     libpff_index_value_t *index_value,
+     libcerror_error_t **error )
+{
+	static char *function = "libpff_recover_index_value_range_is_unallocated";
+
+	if( unallocated_data_block_list == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid unallocated data block list.",
+		 function );
+
+		return( -1 );
+	}
+	if( index_value == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid index value.",
+		 function );
+
+		return( -1 );
+	}
+	if( index_value->file_offset < 0 )
+	{
+		return( 0 );
+	}
+	return( libcdata_range_list_range_is_present(
+	         unallocated_data_block_list,
+	         (uint64_t) index_value->file_offset,
+	         (uint64_t) index_value->data_size,
+	         error ) );
 }
 
 /* Reads the index value data
@@ -3916,6 +3980,7 @@ int libpff_recover_analyze_local_descriptors(
      libbfio_handle_t *file_io_handle,
      libpff_offsets_index_t *offsets_index,
      uint64_t local_descriptors_identifier,
+     int offsets_index_value_index,
      libcerror_error_t **error )
 {
 	libpff_index_value_t *offsets_index_value                    = NULL;
@@ -3943,13 +4008,24 @@ int libpff_recover_analyze_local_descriptors(
 
 		return( -1 );
 	}
+	if( offsets_index_value_index < 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid offsets index value index out of bounds.",
+		 function );
+
+		return( -1 );
+	}
 	if( libpff_offsets_index_get_index_value_by_identifier(
 	     offsets_index,
 	     io_handle,
 	     file_io_handle,
 	     local_descriptors_identifier,
 	     1,
-	     0,
+	     offsets_index_value_index,
 	     &offsets_index_value,
 	     error ) != 1 )
 	{
@@ -4001,6 +4077,10 @@ int libpff_recover_analyze_local_descriptors(
 		 "%s: unable to create local descriptors node.",
 		 function );
 
+		libpff_index_value_free(
+		 &offsets_index_value,
+		 NULL );
+
 		return( -1 );
 	}
 	if( libpff_local_descriptors_node_read_file_io_handle(
@@ -4028,8 +4108,28 @@ int libpff_recover_analyze_local_descriptors(
 		libpff_local_descriptors_node_free(
 		 &local_descriptors_node,
 		 NULL );
+		libpff_index_value_free(
+		 &offsets_index_value,
+		 NULL );
 
 		return( 0 );
+	}
+	if( libpff_index_value_free(
+	     &offsets_index_value,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+		 "%s: unable to free offsets index value.",
+		 function );
+
+		libpff_local_descriptors_node_free(
+		 &local_descriptors_node,
+		 NULL );
+
+		return( -1 );
 	}
 	for( entry_index = 0;
 	     entry_index < local_descriptors_node->number_of_entries;
@@ -4194,6 +4294,7 @@ int libpff_recover_analyze_local_descriptors(
 				  file_io_handle,
 				  offsets_index,
 				  local_descriptor_value_sub_node_identifier,
+				  0,
 				  error );
 
 			if( result == -1 )
@@ -4240,4 +4341,3 @@ int libpff_recover_analyze_local_descriptors(
 #endif
 	return( result );
 }
-
