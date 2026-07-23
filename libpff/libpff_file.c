@@ -1531,6 +1531,165 @@ int libpff_file_recover_items(
 	return( result );
 }
 
+int libpff_file_recovery_scan_range(
+     libpff_file_t *file,
+     uint8_t recovery_flags,
+     uint64_t scan_start_offset,
+     uint64_t scan_end_offset,
+     intptr_t **scan_result,
+     libcerror_error_t **error )
+{
+	libpff_internal_file_t *internal_file                 = NULL;
+	libpff_recovery_scan_result_t *internal_scan_result   = NULL;
+	static char *function                                 = "libpff_file_recovery_scan_range";
+
+	if( ( file == NULL )
+	 || ( scan_result == NULL )
+	 || ( *scan_result != NULL )
+	 || ( scan_start_offset > (uint64_t) INT64_MAX )
+	 || ( scan_end_offset > (uint64_t) INT64_MAX ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid argument.",
+		 function );
+
+		return( -1 );
+	}
+	internal_file = (libpff_internal_file_t *) file;
+
+	if( internal_file->io_handle == NULL )
+	{
+		return( -1 );
+	}
+	if( internal_file->read_allocation_tables == 0 )
+	{
+		if( libpff_internal_file_read_allocation_tables(
+		     internal_file,
+		     error ) != 1 )
+		{
+			libcerror_error_free(
+			 error );
+		}
+	}
+	if( libpff_recovery_scan_result_initialize(
+	     &internal_scan_result,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	if( libpff_recover_data_blocks_range(
+	     internal_file->io_handle,
+	     internal_file->file_io_handle,
+	     internal_file->descriptors_index,
+	     internal_file->offsets_index,
+	     internal_file->unallocated_data_block_list,
+	     internal_file->unallocated_page_block_list,
+	     recovery_flags,
+	     (off64_t) scan_start_offset,
+	     (off64_t) scan_end_offset,
+	     internal_scan_result,
+	     error ) != 1 )
+	{
+		libpff_recovery_scan_result_free(
+		 &internal_scan_result,
+		 NULL );
+
+		return( -1 );
+	}
+	*scan_result = (intptr_t *) internal_scan_result;
+
+	return( 1 );
+}
+
+int libpff_file_recovery_scan_result_free(
+     intptr_t **scan_result,
+     libcerror_error_t **error )
+{
+	return( libpff_recovery_scan_result_free(
+	         (libpff_recovery_scan_result_t **) scan_result,
+	         error ) );
+}
+int libpff_file_recover_items_with_scan_results(
+     libpff_file_t *file,
+     uint8_t recovery_flags,
+     intptr_t * const *scan_results,
+     int number_of_scan_results,
+     libcerror_error_t **error )
+{
+	libpff_internal_file_t *internal_file = NULL;
+	static char *function                 = "libpff_file_recover_items_with_scan_results";
+	int result                            = 0;
+
+	if( ( file == NULL )
+	 || ( scan_results == NULL )
+	 || ( number_of_scan_results <= 0 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid argument.",
+		 function );
+
+		return( -1 );
+	}
+	internal_file = (libpff_internal_file_t *) file;
+
+	if( ( internal_file->io_handle == NULL )
+	 || ( internal_file->recovered_item_list != NULL ) )
+	{
+		return( -1 );
+	}
+	if( internal_file->read_allocation_tables == 0 )
+	{
+		if( libpff_internal_file_read_allocation_tables(
+		     internal_file,
+		     error ) != 1 )
+		{
+			libcerror_error_free(
+			 error );
+		}
+	}
+	if( libcdata_list_initialize(
+	     &( internal_file->recovered_item_list ),
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	result = libpff_recover_items_with_scan_results(
+	          internal_file->io_handle,
+	          internal_file->file_io_handle,
+	          internal_file->descriptors_index,
+	          internal_file->offsets_index,
+	          internal_file->unallocated_data_block_list,
+	          internal_file->unallocated_page_block_list,
+	          internal_file->recovered_item_list,
+	          recovery_flags,
+	          (libpff_recovery_scan_result_t * const *) scan_results,
+	          number_of_scan_results,
+	          error );
+
+	if( result != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to recover items.",
+		 function );
+
+		return( -1 );
+	}
+	if( internal_file->io_handle->abort != 0 )
+	{
+		internal_file->io_handle->abort = 0;
+	}
+	return( result );
+}
+
 /* Retrieves the file size
  * Returns 1 if successful, 0 if not available or -1 on error
  */
@@ -2842,4 +3001,3 @@ int libpff_file_get_recovered_item_by_index(
 	}
 	return( 1 );
 }
-

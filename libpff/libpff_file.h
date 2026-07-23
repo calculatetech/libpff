@@ -186,6 +186,28 @@ int libpff_file_recover_items(
      libcerror_error_t **error );
 
 LIBPFF_EXTERN \
+int libpff_file_recovery_scan_range(
+     libpff_file_t *file,
+     uint8_t recovery_flags,
+     uint64_t scan_start_offset,
+     uint64_t scan_end_offset,
+     intptr_t **scan_result,
+     libcerror_error_t **error );
+
+LIBPFF_EXTERN \
+int libpff_file_recovery_scan_result_free(
+     intptr_t **scan_result,
+     libcerror_error_t **error );
+
+LIBPFF_EXTERN \
+int libpff_file_recover_items_with_scan_results(
+     libpff_file_t *file,
+     uint8_t recovery_flags,
+     intptr_t * const *scan_results,
+     int number_of_scan_results,
+     libcerror_error_t **error );
+
+LIBPFF_EXTERN \
 int libpff_file_get_size(
      libpff_file_t *file,
      size64_t *size,
@@ -299,4 +321,3 @@ int libpff_file_get_recovered_item_by_index(
 #endif
 
 #endif /* !defined( _LIBPFF_FILE_H ) */
-

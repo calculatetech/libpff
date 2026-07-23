@@ -34,6 +34,36 @@
 extern "C" {
 #endif
 
+typedef struct libpff_recovery_scan_candidate libpff_recovery_scan_candidate_t;
+typedef struct libpff_recovery_scan_result libpff_recovery_scan_result_t;
+
+struct libpff_recovery_scan_candidate
+{
+	uint8_t index_type;
+	uint64_t traversal_sequence;
+	libpff_index_value_t *index_value;
+};
+
+struct libpff_recovery_scan_result
+{
+	libcdata_array_t *candidates;
+};
+
+int libpff_recovery_scan_result_initialize(
+     libpff_recovery_scan_result_t **scan_result,
+     libcerror_error_t **error );
+
+int libpff_recovery_scan_result_free(
+     libpff_recovery_scan_result_t **scan_result,
+     libcerror_error_t **error );
+
+int libpff_recovery_scan_result_append(
+     libpff_recovery_scan_result_t *scan_result,
+     uint8_t index_type,
+     uint64_t traversal_sequence,
+     libpff_index_value_t **index_value,
+     libcerror_error_t **error );
+
 int libpff_recover_items(
      libpff_io_handle_t *io_handle,
      libbfio_handle_t *file_io_handle,
@@ -43,6 +73,19 @@ int libpff_recover_items(
      libcdata_range_list_t *unallocated_page_block_list,
      libcdata_list_t *recovered_item_list,
      uint8_t recovery_flags,
+     libcerror_error_t **error );
+
+int libpff_recover_items_with_scan_results(
+     libpff_io_handle_t *io_handle,
+     libbfio_handle_t *file_io_handle,
+     libpff_descriptors_index_t *descriptors_index,
+     libpff_offsets_index_t *offsets_index,
+     libcdata_range_list_t *unallocated_data_block_list,
+     libcdata_range_list_t *unallocated_page_block_list,
+     libcdata_list_t *recovered_item_list,
+     uint8_t recovery_flags,
+     libpff_recovery_scan_result_t * const *scan_results,
+     int number_of_scan_results,
      libcerror_error_t **error );
 
 int libpff_recover_analyze_descriptor_data_identifier(
@@ -122,6 +165,19 @@ int libpff_recover_data_blocks(
      uint8_t recovery_flags,
      libcerror_error_t **error );
 
+int libpff_recover_data_blocks_range(
+     libpff_io_handle_t *io_handle,
+     libbfio_handle_t *file_io_handle,
+     libpff_descriptors_index_t *descriptors_index,
+     libpff_offsets_index_t *offsets_index,
+     libcdata_range_list_t *unallocated_data_block_list,
+     libcdata_range_list_t *unallocated_page_block_list,
+     uint8_t recovery_flags,
+     off64_t scan_start_offset,
+     off64_t scan_end_offset,
+     libpff_recovery_scan_result_t *scan_result,
+     libcerror_error_t **error );
+
 int libpff_recover_index_values(
      libpff_io_handle_t *io_handle,
      libbfio_handle_t *file_io_handle,
@@ -130,6 +186,8 @@ int libpff_recover_index_values(
      libcdata_range_list_t *unallocated_data_block_list,
      size64_t node_offset,
      uint8_t recovery_flags,
+     uint64_t traversal_sequence,
+     libpff_recovery_scan_result_t *scan_result,
      libcerror_error_t **error );
 
 int libpff_recover_index_value_range_is_unallocated(
